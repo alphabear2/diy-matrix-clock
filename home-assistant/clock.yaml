@@ -1,0 +1,42 @@
+# Home Assistant: sensors and notifications for the DIY clock.
+# Replace CLOCK_HOST with the clock's address (a fixed DHCP lease is recommended).
+# Add this to configuration.yaml (a restart is needed the first time).
+
+rest_command:
+  clock_message:
+    url: "http://CLOCK_HOST/api/message"
+    method: post
+    headers:
+      X-Clock: "1"                 # required: refuses cross-site requests
+    content_type: "application/json"
+    payload: '{"kind": 2, "text": {{ message | to_json }}}'
+    timeout: 10
+
+rest:
+  - resource: "http://CLOCK_HOST/api/state"
+    scan_interval: 60
+    timeout: 10
+    sensor:
+      - name: "Clock temperature"
+        unique_id: diyclock_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        availability: "{{ value_json is defined and value_json.clock and value_json.age < 180 }}"
+        value_template: "{{ value_json.clock.temperature }}"
+      - name: "Clock humidity"
+        unique_id: diyclock_humidity
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+        availability: "{{ value_json is defined and value_json.clock and value_json.age < 180 }}"
+        value_template: "{{ value_json.clock.humidity | round(0) }}"
+      - name: "Clock pressure"
+        unique_id: diyclock_pressure
+        unit_of_measurement: "mmHg"
+        device_class: atmospheric_pressure
+        state_class: measurement
+        availability: "{{ value_json is defined and value_json.clock and value_json.age < 180 }}"
+        value_template: "{{ value_json.clock.pressure | round(0) }}"
+# Note: Home Assistant converts atmospheric pressure to hPa by default. To keep mmHg set the
+# unit in the entity's settings (Settings > Entities > the sensor > Settings > Unit of measurement).

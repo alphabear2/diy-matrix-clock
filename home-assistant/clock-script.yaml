@@ -1,0 +1,33 @@
+# scripts.yaml: show a message on the clock. Call it from automations with
+# `script.turn_on` (not `script.clock_notify` directly), so that an automation never
+# waits for the clock. The script is queued: several messages are shown one after another.
+clock_notify:
+  alias: "Clock: show message"
+  icon: mdi:clock-digital
+  description: Scrolling text on the matrix clock (up to 40 characters, no emoji).
+  mode: queued
+  max: 3                # more than three waiting messages are dropped
+  max_exceeded: silent
+  fields:
+    message:
+      name: Text
+      required: true
+      selector:
+        text: {}
+    times:
+      name: How many times to scroll
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 5
+  sequence:
+  - repeat:
+      count: "{{ times | default(1) | int }}"
+      sequence:
+      - action: rest_command.clock_message
+        continue_on_error: true
+        data:
+          message: "{{ message[:40] }}"
+      - delay:
+          seconds: 30    # about the time one scroll takes

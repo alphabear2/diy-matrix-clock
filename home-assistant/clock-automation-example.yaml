@@ -1,0 +1,18 @@
+# An example of an automation action that shows a text on the clock.
+# Put it next to (or instead of) the usual notification action.
+#
+# actions:
+#   - action: script.turn_on
+#     continue_on_error: true
+#     target:
+#       entity_id: script.clock_notify
+#     data:
+#       variables:
+#         message: "Phone charged, unplug it!"
+#         times: 2
+#   - action: notify.mobile_app_YOUR_PHONE
+#     data:
+#       message: "Phone charged, unplug it!"
+#
+# A message that reports a power cut with live values:
+#   message: "No power! UPS {{ states('sensor.ups_battery_charge') }}%"

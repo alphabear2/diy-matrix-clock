@@ -1,0 +1,284 @@
+{
+  "title": "DIY clock: object",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.png",
+  "tags": [
+    "Technology"
+  ],
+  "contentrating": "Everyone",
+  "version": 1,
+  "description": "Час і дата як JavaScript-об'єкт. Блок indoor показує температуру, вологість і тиск з самодельного годинника на ESP32. Без шрифтів у комплекті: використовує встановлені на комп'ютері.",
+  "general": {
+    "properties": {
+      "ui_theme": {
+        "order": 1,
+        "text": "Тема",
+        "type": "combo",
+        "value": "jb-dark",
+        "options": [
+          {
+            "label": "JetBrains Dark",
+            "value": "jb-dark"
+          },
+          {
+            "label": "Dracula",
+            "value": "dracula"
+          },
+          {
+            "label": "One Dark",
+            "value": "one-dark"
+          },
+          {
+            "label": "Catppuccin Mocha",
+            "value": "mocha"
+          },
+          {
+            "label": "SynthWave '84",
+            "value": "synthwave"
+          },
+          {
+            "label": "Terminal",
+            "value": "terminal"
+          },
+          {
+            "label": "Світла",
+            "value": "light"
+          }
+        ]
+      },
+      "ui_font_size": {
+        "order": 2,
+        "text": "Розмір шрифту",
+        "type": "slider",
+        "min": 16,
+        "max": 140,
+        "step": 1,
+        "value": 48
+      },
+      "ui_font_family": {
+        "order": 3,
+        "text": "Шрифт",
+        "type": "combo",
+        "value": "default",
+        "options": [
+          {
+            "label": "За замовчуванням",
+            "value": "default"
+          },
+          {
+            "label": "Consolas",
+            "value": "consolas"
+          },
+          {
+            "label": "Courier New",
+            "value": "courier"
+          },
+          {
+            "label": "JetBrains Mono",
+            "value": "jetbrains"
+          },
+          {
+            "label": "Hack NFM",
+            "value": "hack"
+          },
+          {
+            "label": "Iosevka",
+            "value": "iosevka"
+          }
+        ]
+      },
+      "ui_language": {
+        "order": 4,
+        "text": "Мова назв місяців і днів",
+        "type": "combo",
+        "value": "en",
+        "options": [
+          {
+            "label": "English",
+            "value": "en"
+          },
+          {
+            "label": "Українська",
+            "value": "uk"
+          }
+        ]
+      },
+      "ui_pos_x": {
+        "order": 5,
+        "text": "Позиція по горизонталі",
+        "type": "combo",
+        "value": "center",
+        "options": [
+          {
+            "label": "Ліворуч",
+            "value": "left"
+          },
+          {
+            "label": "По центру",
+            "value": "center"
+          },
+          {
+            "label": "Праворуч",
+            "value": "right"
+          }
+        ]
+      },
+      "ui_pos_y": {
+        "order": 6,
+        "text": "Позиція по вертикалі",
+        "type": "combo",
+        "value": "center",
+        "options": [
+          {
+            "label": "Угорі",
+            "value": "top"
+          },
+          {
+            "label": "По центру",
+            "value": "center"
+          },
+          {
+            "label": "Внизу",
+            "value": "bottom"
+          }
+        ]
+      },
+      "ui_use_12h": {
+        "order": 10,
+        "text": "12-годинний формат (AM/PM)",
+        "type": "bool",
+        "value": false
+      },
+      "ui_leading_zero": {
+        "order": 11,
+        "text": "Нулі попереду (значення стають рядками)",
+        "type": "bool",
+        "value": false
+      },
+      "ui_use_const": {
+        "order": 12,
+        "text": "const замість let",
+        "type": "bool",
+        "value": false
+      },
+      "ui_comments": {
+        "order": 13,
+        "text": "Одиниці у коментарях",
+        "type": "bool",
+        "value": true
+      },
+      "ui_caret": {
+        "order": 14,
+        "text": "Курсор, що блимає",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_hour": {
+        "order": 20,
+        "text": "Показувати hour",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_minute": {
+        "order": 21,
+        "text": "Показувати minute",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_second": {
+        "order": 22,
+        "text": "Показувати second",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_period": {
+        "order": 23,
+        "text": "Показувати period (AM/PM)",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_day": {
+        "order": 24,
+        "text": "Показувати day",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_weekday": {
+        "order": 25,
+        "text": "Показувати weekday",
+        "type": "bool",
+        "value": false
+      },
+      "ui_show_month": {
+        "order": 26,
+        "text": "Показувати month",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_year": {
+        "order": 27,
+        "text": "Показувати year",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_timezone": {
+        "order": 28,
+        "text": "Показувати timezone",
+        "type": "bool",
+        "value": false
+      },
+      "ui_show_unix": {
+        "order": 29,
+        "text": "Показувати unix",
+        "type": "bool",
+        "value": false
+      },
+      "ui_show_indoor": {
+        "order": 30,
+        "text": "Показувати indoor (дані годинника)",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_temperature": {
+        "order": 31,
+        "text": "Показувати indoor: temperature",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_humidity": {
+        "order": 32,
+        "text": "Показувати indoor: humidity",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_pressure": {
+        "order": 33,
+        "text": "Показувати indoor: pressure",
+        "type": "bool",
+        "value": true
+      },
+      "ui_show_brightness": {
+        "order": 34,
+        "text": "Показувати indoor: brightness",
+        "type": "bool",
+        "value": false
+      },
+      "ui_feed_url": {
+        "order": 40,
+        "text": "Адреса даних годинника",
+        "type": "textinput",
+        "value": "http://diyclock.local/api/public"
+      },
+      "ui_feed_every": {
+        "order": 41,
+        "text": "Оновлювати дані, секунд",
+        "type": "slider",
+        "min": 2,
+        "max": 120,
+        "step": 1,
+        "value": 10
+      }
+    }
+  }
+}
