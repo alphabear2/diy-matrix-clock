@@ -1,0 +1,19 @@
+# build output
+build/
+build-link/
+*.hex
+*.bin
+*.ihx
+# generated
+web/demo-src/
+web/demo-build/
+web/demo.hex
+web/public.html
+__pycache__/
+*.pkl
+*.log
+# local files
+.venv/
+micropython.bin
+private/
+web/deploy/index.html
