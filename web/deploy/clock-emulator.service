@@ -1,0 +1,11 @@
+[Unit]
+Description=DIY Clock firmware emulator (static page) on :8766
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/clock-emulator/serve.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

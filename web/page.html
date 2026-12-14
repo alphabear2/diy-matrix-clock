@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>DIY Clock - емулятор прошивки</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#14151a;color:#e6e6ea;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px} p{margin:4px 0 12px;color:#a7a9b4}
+.clocks{display:flex;flex-wrap:wrap;gap:16px}
+.clock{background:#0a0a0c;border:1px solid #2c2e37;border-radius:12px;padding:12px;flex:1 1 440px}
+.clock h2{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between}
+canvas{width:100%;display:block}
+.beep{visibility:hidden;color:#ffd24a}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+button,select,input{font:inherit;background:#23252e;color:#e6e6ea;border:1px solid #3a3d49;border-radius:8px;padding:6px 10px;color-scheme:dark}
+button{cursor:pointer}
+button.key{min-width:92px;padding:16px;font-size:18px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:none}
+button.down{background:#b3261e;border-color:#ff6a5f}
+input[type=number]{width:80px} input[type=range]{padding:0;width:170px}
+input[type=checkbox]{width:17px;height:17px;vertical-align:-3px}
+details{background:#1b1d24;border:1px solid #2c2e37;border-radius:12px;padding:10px 14px;margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+ul{list-style:none;padding:0;margin:10px 0 0} li{display:flex;gap:10px;align-items:center;padding:4px 0;border-top:1px solid #2c2e37}
+li span{flex:1}
+.hint{font-size:13px;color:#8d909c;margin:8px 0 0}
+#error{display:none;background:#5c1a16;border-radius:8px;padding:8px 12px;margin-bottom:10px;white-space:pre-wrap}
+#status{color:#a7a9b4}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div id="error"></div>
+<h1>DIY Clock - емулятор прошивки</h1>
+<p>Справжня прошивка матричного годинника 22&times;7 виконується прямо в браузері.
+Коротке натискання кнопки - клік, довге - тримати понад пів секунди (довгий SET відкриває меню).
+Клавіатура: <b>Enter</b> = SET, <b>&uarr;</b> = +, <b>&darr;</b> = &minus;.</p>
+
+<div class="clocks" id="clocks"></div>
+
+<div class="row">
+  <button class="key" data-bit="1">SET</button>
+  <button class="key" data-bit="2">+</button>
+  <button class="key" data-bit="4">&minus;</button>
+  <label>Швидкість <select id="speed"><option value="1">1x</option><option value="3">3x</option><option value="8">8x</option><option value="0">пауза</option></select></label>
+  <label><input type="checkbox" id="sound"> звук</label>
+  <label><input type="checkbox" id="tilt"> перевернути (датчик нахилу)</label>
+  <button id="showHoliday" hidden>Показати свято зараз</button>
+</div>
+
+<details open><summary>Дата і час</summary>
+  <div class="row">
+    <label>Дата <input type="date" id="date" min="2000-01-01" max="2099-12-31"></label>
+    <label>Час <input type="time" id="time"></label>
+    <button id="setTime">Встановити</button>
+    <button id="nowTime">Зараз</button>
+  </div>
+</details>
+
+<details><summary>Налаштування годинника</summary>
+  <div class="row">
+    <label>Яскравість <select id="s_bright"></select></label>
+    <label>Шрифт цифр <select id="s_font"></select></label>
+    <label>Анімація двокрапки <select id="s_dot"></select></label>
+    <label>Режим Disp <select id="s_disp"></select></label>
+    <label><input type="checkbox" id="s_hour"> щогодинний сигнал</label>
+  </div>
+  <div class="row">
+    <label>Поправка температури <input type="number" id="s_tempcoef" min="-9" max="9"></label>
+    <label>Поправка ходу DS3231 <input type="number" id="s_timecoef" min="-128" max="127"></label>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="s_alarm"> будильник</label>
+    <label>о <input type="time" id="s_alarmTime"></label>
+    <span id="s_days"></span>
+    <label>сигналить <select id="s_timeout"><option value="1">1 хвилину</option><option value="0">не сигналить</option></select></label>
+  </div>
+  <div class="row">
+    <button id="apply">Застосувати (годинник перезапуститься)</button>
+    <button id="testAlarm">Перевірити будильник</button>
+    <button id="defaults">Заводські значення</button>
+  </div>
+  <p class="hint">Режим Disp у прошивці є, але ні на що не впливає. Поправка температури діє лише без датчика BME280,
+  а поправка ходу змінює регістр мікросхеми годинника, тож на екрані емулятора її не видно.</p>
+</details>
+
+<details open><summary>Датчики</summary>
+  <div class="row"><label><input type="checkbox" id="bme" checked> BME280 встановлено</label></div>
+  <div class="row">
+    <label>Температура <input type="range" id="temp" min="-30" max="50" value="22"> <b id="tempv"></b></label>
+    <label>Вологість <input type="range" id="humi" min="5" max="99" value="45"> <b id="humiv"></b></label>
+    <label>Тиск <input type="range" id="pres" min="700" max="800" value="750"> <b id="presv"></b></label>
+  </div>
+  <p class="hint">Прошивка опитує датчик раз на 10 секунд, тому нові значення з'являються не миттєво.</p>
+</details>
+
+<details open id="holidayBox" hidden><summary>Свої свята</summary>
+  <div class="row">
+    <select id="h_type">
+      <option value="date">щороку в дату</option>
+      <option value="nth">N-й день тижня місяця</option>
+      <option value="last">останній день тижня місяця</option>
+      <option value="yday">день року за номером</option>
+    </select>
+    <label id="h_dayBox">число <input type="number" id="h_day" min="1" max="31" value="1"></label>
+    <label id="h_nBox">який <select id="h_n"><option value="1">1-й</option><option value="2">2-й</option><option value="3">3-й</option><option value="4">4-й</option><option value="5">5-й</option></select></label>
+    <label id="h_wdBox">день тижня <select id="h_wd"></select></label>
+    <label id="h_monthBox">місяць <select id="h_month"></select></label>
+    <label id="h_ydayBox">номер дня <input type="number" id="h_yday" min="1" max="366" value="100"></label>
+  </div>
+  <div class="row">
+    <input id="h_text" maxlength="40" size="42" placeholder="Текст свята (до 40 символів)">
+    <button id="h_add">Додати</button>
+  </div>
+  <ul id="h_list"></ul>
+  <p class="hint">Свої свята мають перевагу над вбудованими. Вони зберігаються тільки у твоєму браузері
+  і нікуди не надсилаються.</p>
+</details>
+
+<div class="row">
+  <button id="selftest">Самоперевірка емулятора</button>
+  <span id="status"></span>
+</div>
+<p class="hint">Це імітація: яскравість, звук і швидкість на справжньому годиннику можуть трохи відрізнятися.
+Після кола екранів (близько 40 секунд на 1x) прокручується свято, якщо воно є в цей день.</p>
+</main>
+
+<script>
+addEventListener('error', e => {
+  const box = document.getElementById('error');
+  box.style.display = 'block';
+  box.textContent += 'Помилка: ' + e.message + ' (рядок ' + e.lineno + ')\n';
+});
+</script>
+<script>/*EMU*/</script>
+<script>
+const CONFIG = /*CONFIG*/;
+const $ = id => document.getElementById(id);
+const DEFAULTS = [0xFF, 0, 1, 0, 0, 1, 5, 0, 7, 30, 1, 1, 1, 1, 1, 0, 0, 0, 0];
+const DAYS = ['понеділок', 'вівторок', 'середа', 'четвер', "п'ятниця", 'субота', 'неділя'];
+const SHORT_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const MONTHS = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
+const STORE = 'diyclock-' + CONFIG.variant;
+
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
+let settings = Array.isArray(saved.settings) && saved.settings.length === 19 ? saved.settings : DEFAULTS.slice();
+let holidays = Array.isArray(saved.holidays) ? saved.holidays : [];
+function store() {
+  try { localStorage.setItem(STORE, JSON.stringify({ settings, holidays })); } catch (e) {}
+}
+
+/* ---------- screens ---------- */
+for (const fw of CONFIG.firmware) {
+  const box = document.createElement('div');
+  box.className = 'clock';
+  box.innerHTML = '<h2><span></span><span class="beep">&#9834; пищить</span></h2><canvas width="880" height="280"></canvas>';
+  box.querySelector('span').textContent = fw.title;
+  $('clocks').appendChild(box);
+}
+const canvases = [...document.querySelectorAll('canvas')];
+const beeps = [...document.querySelectorAll('.beep')];
+
+/* ---------- sensor: wanted values -> raw ADC readings (datasheet formulas) ---------- */
+function tFine(adc) {
+  const d1 = (adc >> 3) - (27504 << 1), d2 = (adc >> 4) - 27504;
+  return ((d1 * 26435) >> 11) + ((((d2 * d2) >> 12) * 50) >> 14);
+}
+const celsius = adc => ((tFine(adc) * 5 + 128) >> 8) / 100;
+function mmHg(adc, tf) {
+  let v1 = tf / 2 - 64000, v2 = v1 * v1 * -7 / 32768;
+  v2 += v1 * 140 * 2; v2 = v2 / 4 + 2855 * 65536;
+  v1 = (3024 * v1 * v1 / 524288 + -10685 * v1) / 524288; v1 = (1 + v1 / 32768) * 36477;
+  let p = (1048576 - adc - v2 / 4096) * 6250 / v1;
+  p += (6000 * p * p / 2147483648 + p * -14600 / 32768 + 15500) / 16;
+  return p / 133.322;
+}
+function humidity(adc, tf) {
+  let h = tf - 76800;
+  h = (adc - (313 * 64 + 50 / 16384 * h)) * (362 / 65536 * (1 + 30 / 67108864 * h * (1 + 0 / 67108864 * h)));
+  return h * (1 - 75 * h / 524288);
+}
+function solve(f, lo, hi, want) {          // f is monotonic on [lo, hi]
+  const rising = f(hi) > f(lo);
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if ((f(m) < want) === rising) lo = m + 1; else hi = m;
+  }
+  return lo;
+}
+function rawSensor() {
+  const t = Number($('temp').value);
+  const rawT = solve(celsius, 250000, 750000, t + 0.2);
+  const tf = tFine(rawT);
+  const rawP = solve(a => mmHg(a, tf), 100000, 900000, Number($('pres').value) + 0.05);
+  const rawH = solve(a => humidity(a, tf), 0, 65535, Number($('humi').value) + 0.05);
+  return [rawT, rawP, rawH];
+}
+
+/* ---------- the real time clock chip ---------- */
+const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+let rtcDate = now;                          // a Date whose UTC fields are the clock's time
+function writeRtc(regs, d) {
+  [d.getUTCSeconds(), d.getUTCMinutes(), d.getUTCHours(), d.getUTCDay() || 7,
+   d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear() % 100].forEach((v, i) => regs[i] = Clock.bcd(v));
+}
+function readRtc(g) {
+  const u = Clock.unbcd;
+  return new Date(Date.UTC(2000 + u(g[6]), u(g[5] & 0x1F) - 1, u(g[4]), u(g[2] & 0x3F), u(g[1]), u(g[0] & 0x7F)));
+}
+function tickRtc(rtc) { writeRtc(rtc.regs, new Date(readRtc(rtc.regs).getTime() + 1000)); }
+
+/* ---------- boot ---------- */
+let clocks = [];
+function boot() {
+  const times = clocks.map(c => readRtc(c.rtc.regs));
+  clocks = CONFIG.firmware.map((fw, i) => {
+    const rtc = Clock.ds3231(26, 1, 1, 1);
+    writeRtc(rtc.regs, times[i] || rtcDate);
+    rtc.regs[0x11] = Number($('temp').value) & 255;
+    const devices = { 0x68: rtc };
+    let sensor = null;
+    if ($('bme').checked) {
+      sensor = Clock.bme280();
+      Clock.setRaw(sensor, ...rawSensor());
+      devices[0x76] = sensor;
+    }
+    const eeprom = new Uint8Array(0x1400).fill(0xFF);
+    eeprom.set(settings);
+    const cpu = new Clock.CPU(fw.hex, devices, eeprom);
+    cpu.tilt = $('tilt').checked;
+    return { cpu, rtc, sensor, fw, nextSecond: 8000, minHold: [0, 0, 0] };
+  });
+  writeHolidays();
+}
+
+/* ---------- own holidays: patched into the empty slots of the firmware's table ---------- */
+const SPECIAL = { 'Є': 0xAA, 'є': 0xBA, 'І': 0xB2, 'і': 0xB3, 'Ї': 0xAF, 'ї': 0xBF, 'Ґ': 0xA5, 'ґ': 0xB4,
+  'Ё': 0xA8, 'ё': 0xB8, '’': 0x27, 'ʼ': 0x27, '‘': 0x27, '—': 0x2D, '–': 0x2D, '«': 0x22, '»': 0x22, '“': 0x22, '”': 0x22 };
+function cp1251(ch) {
+  const u = ch.codePointAt(0);
+  if (u >= 0x20 && u < 0x7F) return u;
+  if (u >= 0x410 && u <= 0x44F) return u - 0x350;
+  return SPECIAL[ch] || 0x3F;
+}
+function record(h) {
+  if (h.type === 'date') return [h.month, h.day];
+  if (h.type === 'nth') return [(h.n << 4) | h.month, h.wd];
+  if (h.type === 'last') return [0x70 | h.month, h.wd];
+  return [0x60 | (h.yday >> 8), h.yday & 255];
+}
+function writeHolidays() {
+  for (const c of clocks) {
+    const s = c.fw.symbols;
+    if (!s) continue;
+    for (let i = 0; i < s.slots; i++) {
+      const at = s.holidays + 5 * i, code = c.cpu.code;
+      const text = code[at + 3] | (code[at + 4] << 8);
+      const h = holidays[i];
+      const bytes = h ? [...h.text].slice(0, 40).map(cp1251) : [];
+      code.fill(0, text, text + s.slotSize);
+      code.set(bytes, text);
+      const [month, day] = h ? record(h) : [0, 0];
+      code[at] = month; code[at + 1] = day; code[at + 2] = bytes.length + 1;
+    }
+  }
+}
+function describe(h) {
+  if (h.type === 'date') return h.day + '.' + String(h.month).padStart(2, '0');
+  if (h.type === 'nth') return h.n + '-й ' + DAYS[h.wd - 1] + ', ' + MONTHS[h.month - 1];
+  if (h.type === 'last') return 'останній ' + DAYS[h.wd - 1] + ', ' + MONTHS[h.month - 1];
+  return h.yday + '-й день року';
+}
+function listHolidays() {
+  $('h_list').textContent = '';
+  holidays.forEach((h, i) => {
+    const li = document.createElement('li'), span = document.createElement('span'), del = document.createElement('button');
+    span.textContent = describe(h) + ' — ' + h.text;
+    del.textContent = 'Видалити';
+    del.onclick = () => { holidays.splice(i, 1); store(); writeHolidays(); listHolidays(); };
+    li.append(span, del);
+    $('h_list').appendChild(li);
+  });
+}
+function holidayFields() {
+  const type = $('h_type').value;
+  $('h_dayBox').hidden = type !== 'date';
+  $('h_nBox').hidden = type !== 'nth';
+  $('h_wdBox').hidden = type !== 'nth' && type !== 'last';
+  $('h_monthBox').hidden = type === 'yday';
+  $('h_ydayBox').hidden = type !== 'yday';
+}
+const symbols = CONFIG.firmware[0].symbols;
+if (symbols) {
+  $('holidayBox').hidden = false;
+  $('showHoliday').hidden = false;
+  DAYS.forEach((d, i) => $('h_wd').add(new Option(d, i + 1)));
+  MONTHS.forEach((m, i) => $('h_month').add(new Option(m, i + 1)));
+  $('h_type').onchange = holidayFields;
+  holidayFields();
+  $('h_add').onclick = () => {
+    const text = $('h_text').value.trim(), type = $('h_type').value;
+    const clamp = (id, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number($(id).value)) || lo));
+    if (!text) { $('h_text').focus(); return; }
+    if (holidays.length >= symbols.slots) { alert('Вільних місць більше немає (' + symbols.slots + ').'); return; }
+    holidays.push({ type, text, day: clamp('h_day', 1, 31), month: Number($('h_month').value), n: Number($('h_n').value),
+      wd: Number($('h_wd').value), yday: clamp('h_yday', 1, 366) });
+    $('h_text').value = '';
+    store(); writeHolidays(); listHolidays();
+  };
+  $('showHoliday').onclick = () => {
+    for (const c of clocks) {
+      const x = c.cpu.xram, s = c.fw.symbols;
+      if (!x[s.renderSize]) { $('status').textContent = 'у цей день свята немає - зміни дату або додай своє'; continue; }
+      $('status').textContent = '';
+      x[s.widgetNumber] = 6; x[s.seqPos] = 9; x[s.screenTime] = 0;
+      x[s.scrollIndex] = 0; x[s.scrollIndex + 1] = 0;
+    }
+  };
+}
+
+/* ---------- settings (the 19 bytes the firmware keeps in EEPROM) ---------- */
+function options(id, list) { list.forEach(([v, t]) => $(id).add(new Option(t, v))); }
+options('s_bright', [[0, '1 (найменша)'], [1, '2'], [2, '3'], [3, '4'], [4, '5'], [5, '6 (найбільша)'], [6, 'авто за часом доби']]);
+options('s_font', [0, 1, 2, 3, 4].map(v => [v, v + 1]));
+options('s_dot', [0, 1, 2, 3, 4].map(v => [v, v + 1]));
+options('s_disp', [1, 2, 3, 4, 5].map(v => [v, v]));
+SHORT_DAYS.forEach((d, i) => {
+  const label = document.createElement('label');
+  label.innerHTML = '<input type="checkbox" id="s_day' + i + '"> ' + d + ' ';
+  $('s_days').appendChild(label);
+});
+const signed = v => (v << 24) >> 24;
+const pad = v => String(v).padStart(2, '0');
+function showSettings(e) {
+  $('s_hour').checked = !!e[1]; $('s_disp').value = e[2]; $('s_dot').value = e[3]; $('s_font').value = e[4];
+  $('s_timeout').value = e[5]; $('s_bright').value = e[6]; $('s_alarm').checked = !!e[7];
+  $('s_alarmTime').value = pad(e[8]) + ':' + pad(e[9]);
+  SHORT_DAYS.forEach((d, i) => $('s_day' + i).checked = !!e[10 + i]);
+  $('s_tempcoef').value = signed(e[17]); $('s_timecoef').value = signed(e[18]);
+}
+function readSettings() {
+  const [hh, mm] = ($('s_alarmTime').value || '07:30').split(':').map(Number);
+  const num = (id, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number($(id).value)) || 0)) & 255;
+  return [0xFF, +$('s_hour').checked, +$('s_disp').value, +$('s_dot').value, +$('s_font').value, +$('s_timeout').value,
+    +$('s_bright').value, +$('s_alarm').checked, hh, mm,
+    ...SHORT_DAYS.map((d, i) => +$('s_day' + i).checked), num('s_tempcoef', -9, 9), num('s_timecoef', -128, 127)];
+}
+/* when the settings are changed with the clock's own buttons, follow them */
+let seenEeprom = '';
+function followClock() {
+  const e = [...clocks[clocks.length - 1].cpu.eeprom.slice(0, 19)];
+  if (e[6] > 6) return;                       // erased: being rewritten
+  const key = e.join();
+  if (key === seenEeprom) return;
+  seenEeprom = key; settings = e; store(); showSettings(e);
+}
+$('apply').onclick = () => { settings = readSettings(); store(); seenEeprom = ''; boot(); };
+$('defaults').onclick = () => { settings = DEFAULTS.slice(); store(); showSettings(settings); seenEeprom = ''; boot(); };
+$('testAlarm').onclick = () => {
+  $('s_alarm').checked = true;
+  if ($('s_timeout').value === '0') $('s_timeout').value = '1';
+  const day = (readRtc(clocks[0].rtc.regs).getUTCDay() || 7) - 1;
+  $('s_day' + day).checked = true;
+  settings = readSettings(); store(); seenEeprom = ''; boot();
+  for (const c of clocks) {
+    const d = readRtc(c.rtc.regs);
+    d.setUTCHours(settings[8], settings[9], 0, 0);
+    writeRtc(c.rtc.regs, new Date(d.getTime() - 4000));
+  }
+  $('status').textContent = 'будильник спрацює за кілька секунд; натисни будь-яку кнопку, щоб вимкнути';
+};
+
+/* ---------- other controls ---------- */
+function showTime(d) {
+  $('date').value = d.toISOString().slice(0, 10);
+  $('time').value = d.toISOString().slice(11, 16);
+}
+function applyTime(d) { for (const c of clocks) writeRtc(c.rtc.regs, d); }
+$('setTime').onclick = () => {
+  const d = new Date(($('date').value || '2026-01-01') + 'T' + ($('time').value || '12:00') + ':00Z');
+  if (!isNaN(d)) applyTime(d);
+};
+$('nowTime').onclick = () => {
+  const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+  showTime(d); applyTime(d);
+};
+function sensorLabels() {
+  $('tempv').textContent = $('temp').value + ' °C';
+  $('humiv').textContent = $('humi').value + ' %';
+  $('presv').textContent = $('pres').value + ' мм';
+}
+for (const id of ['temp', 'humi', 'pres']) $(id).oninput = () => {
+  sensorLabels();
+  for (const c of clocks) {
+    c.rtc.regs[0x11] = Number($('temp').value) & 255;
+    if (c.sensor) Clock.setRaw(c.sensor, ...rawSensor());
+  }
+};
+$('bme').onchange = boot;
+$('tilt').onchange = () => { for (const c of clocks) c.cpu.tilt = $('tilt').checked; };
+
+let audio = null, gain = null;
+$('sound').onchange = () => {
+  if (audio) return;
+  audio = new AudioContext();
+  const osc = audio.createOscillator();
+  gain = audio.createGain();
+  osc.type = 'square'; osc.frequency.value = 2300; gain.gain.value = 0;
+  osc.connect(gain).connect(audio.destination); osc.start();
+};
+
+/* ---------- buttons ---------- */
+let held = 0;
+function press(bit, down) {
+  document.querySelector('.key[data-bit="' + bit + '"]').classList.toggle('down', down);
+  if (down) {
+    held |= bit;
+    // even the quickest click lasts 0.15 s of clock time, as the debounce needs
+    for (const c of clocks) c.minHold[Math.log2(bit)] = c.cpu.ticks + 1200;
+  } else held &= ~bit;
+}
+for (const b of document.querySelectorAll('.key')) {
+  const bit = Number(b.dataset.bit);
+  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); press(bit, true); });
+  b.addEventListener('pointerup', () => press(bit, false));
+  b.addEventListener('pointercancel', () => press(bit, false));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+const KEYS = { Enter: 1, ArrowUp: 2, ArrowDown: 4 };
+for (const type of ['keydown', 'keyup'])
+  addEventListener(type, e => {
+    if (!(e.key in KEYS) || /INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) return;
+    e.preventDefault();
+    if (!e.repeat) press(KEYS[e.key], type === 'keydown');
+  });
+
+/* ---------- main loop ---------- */
+function draw(i) {
+  const cpu = clocks[i].cpu, ctx = canvases[i].getContext('2d');
+  if (cpu.glowTicks < 264) return;            // two full refreshes
+  ctx.clearRect(0, 0, 880, 280);
+  for (let x = 0; x < 22; x++) for (let y = 0; y < 7; y++) {
+    const duty = cpu.glow[(21 - x) * 7 + (6 - y)] / cpu.glowTicks * 22 * 6 / 5;
+    const l = Math.pow(Math.min(1, duty), 0.5);
+    ctx.fillStyle = 'rgb(' + (38 + 217 * l | 0) + ',' + (14 + 40 * l | 0) + ',' + (14 + 24 * l | 0) + ')';
+    ctx.fillRect(x * 40 + 3, y * 40 + 3, 34, 34);
+  }
+  const beeping = cpu.beepTicks > cpu.glowTicks * 0.05;
+  beeps[i].style.visibility = beeping ? 'visible' : 'hidden';
+  if (i === clocks.length - 1 && gain) gain.gain.value = beeping && $('sound').checked ? 0.03 : 0;
+  cpu.glow.fill(0); cpu.glowTicks = 0; cpu.beepTicks = 0;
+}
+let last = performance.now(), lag = 0, frameNo = 0;
+function loop(t) {
+  lag = Math.min(lag + Math.max(0, t - last) * 8 * Number($('speed').value), 8000);   // 8 timer ticks per ms
+  last = t;
+  const started = performance.now();
+  while (lag >= 40 && performance.now() - started < 30) {
+    for (const c of clocks) {
+      let bits = held;
+      for (let k = 0; k < 3; k++) if (c.cpu.ticks < c.minHold[k]) bits |= 1 << k;
+      c.cpu.buttons = bits;
+      c.cpu.runTicks(40);
+      if (c.cpu.ticks >= c.nextSecond) { c.nextSecond += 8000; tickRtc(c.rtc); }
+    }
+    lag -= 40;
+  }
+  clocks.forEach((c, i) => draw(i));
+  if (++frameNo % 30 === 0) followClock();
+  requestAnimationFrame(loop);
+}
+
+/* the same scripted run as the Python emulator; the results must be identical */
+$('selftest').onclick = () => {
+  $('status').textContent = 'перевіряю...';
+  setTimeout(() => {
+    const out = CONFIG.firmware.map(fw => {
+      const cpu = new Clock.CPU(fw.hex, { 0x68: Clock.ds3231(26, 12, 4, 5), 0x76: Clock.bme280() });
+      let h = 0x811c9dc5, n = 0;
+      cpu.onframe = f => { n++; for (const v of f) h = Math.imul(h ^ v, 0x01000193) >>> 0; };
+      cpu.run(60);
+      for (const [m, hold] of [[1, 40], [2, 8], [2, 8], [1, 8], [2, 8], [1, 8], [4, 8]]) {
+        cpu.buttons = m; cpu.run(hold); cpu.buttons = 0; cpu.run(20);
+      }
+      return [cpu.count, n, h, [...cpu.eeprom.slice(0, 19)].map(v => v.toString(16).padStart(2, '0')).join('')];
+    });
+    const ok = JSON.stringify(out) === JSON.stringify(CONFIG.selftest);
+    $('status').textContent = ok ? 'збігається з Python-версією'
+      : 'НЕ збігається: ' + JSON.stringify(out) + ' очікувалось ' + JSON.stringify(CONFIG.selftest);
+  }, 50);
+};
+
+showSettings(settings);
+showTime(rtcDate);
+sensorLabels();
+listHolidays();
+boot();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
