@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Годинник</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:14px;max-width:760px;background:#14151a;color:#e6e6ea;font:15px/1.45 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0}
+button,input,select{font:inherit;background:#23252e;color:#e6e6ea;border:1px solid #3a3d49;border-radius:8px;padding:7px 10px;color-scheme:dark}
+button{cursor:pointer}a{color:#8ab4ff}
+section{background:#1b1d24;border:1px solid #2c2e37;border-radius:12px;padding:12px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.v{background:#101116;border-radius:10px;padding:8px 10px}.v b{display:block;font-size:21px}
+ul{list-style:none;padding:0;margin:8px 0 0}li{display:flex;gap:8px;align-items:center;border-top:1px solid #2c2e37;padding:5px 0}li span{flex:1}
+.hint{font-size:13px;color:#8d909c;margin:8px 0 0}#note{min-height:1.4em;color:#ffb020}
+progress{width:100%}[hidden]{display:none!important}
+</style></head><body>
+<h1>Годинник</h1>
+<div id="note"></div>
+<div class="grid">
+ <div class="v">Температура<b id="t">-</b></div><div class="v">Вологість<b id="h">-</b></div>
+ <div class="v">Тиск<b id="p">-</b></div><div class="v">На годиннику<b id="time">-</b></div>
+</div>
+
+<section><h2>Повідомлення на екран</h2>
+ <div class="row"><input id="msg" maxlength="40" placeholder="до 40 символів" style="flex:1;min-width:200px"><button id="send">Показати зараз</button></div>
+</section>
+
+<section><h2>Свої свята</h2>
+ <div class="row">
+  <select id="type"><option value="date">щороку в дату</option><option value="nth">N-й день тижня</option><option value="last">останній день тижня</option><option value="yday">день року №</option></select>
+  <input id="day" type="number" min="1" max="31" value="1" style="width:72px">
+  <select id="n"><option value="1">1-й</option><option value="2">2-й</option><option value="3">3-й</option><option value="4">4-й</option><option value="5">5-й</option></select>
+  <select id="wd"></select><select id="month"></select>
+  <input id="yday" type="number" min="1" max="366" value="100" style="width:80px">
+ </div>
+ <div class="row"><input id="text" maxlength="40" placeholder="текст свята" style="flex:1;min-width:200px"><button id="add">Додати</button></div>
+ <ul id="list"></ul>
+ <p class="hint">У свій день твоє свято показується замість вбудованого. Список зберігається в ESP32.</p>
+</section>
+
+<section><h2>Налаштування</h2>
+ <div class="row"><label>Яскравість <select id="bright"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option><option value="5">6</option><option value="6">авто</option></select></label><button id="setBright">Встановити</button></div>
+ <div class="row"><label>Обмін з годинником кожні <input id="interval" type="number" min="1" max="60" style="width:72px"> с</label>
+  <label><input type="checkbox" id="ntp"> час з інтернету</label><button id="save">Зберегти</button></div>
+ <p class="hint">Довший інтервал означає менше «моргань», але команди чекають довше. Час з інтернету - київський, з літнім часом.</p>
+ <div class="row"><span id="net"></span> <a href="/setup">Wi-Fi та PIN</a></div>
+</section>
+
+<section><h2>Прошивка годинника</h2>
+ <div class="row"><input type="file" id="file" accept=".hex"></div>
+ <div class="row"><button id="flash">Прошити</button><button id="manual">Прошити вручну (з вимиканням живлення)</button></div>
+ <progress id="bar" max="100" value="0" hidden></progress><div id="fstate"></div>
+ <p class="hint">Не вимикай живлення під час запису. «Вручну» потрібне лише тоді, коли годинник не відповідає.</p>
+</section>
+
+<section><h2>Програма ESP32</h2>
+ <div class="row"><input type="file" id="ota" accept=".bin"><button id="update">Оновити по Wi-Fi</button></div>
+ <p class="hint">Версія <span id="version">-</span>. Файл diyclock-update.bin. Якщо нова версія не запрацює, ESP32 сама поверне попередню.</p>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const DAYS=['понеділок','вівторок','середа','четвер',"п'ятниця",'субота','неділя'];
+const MONTHS=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
+let items=[],filled=false,pin=sessionStorage.getItem('pin')||'';
+DAYS.forEach((d,i)=>$('wd').add(new Option(d,i+1)));MONTHS.forEach((m,i)=>$('month').add(new Option(m,i+1)));
+const note=t=>{$('note').textContent=t};
+
+async function post(path,body,secure){
+  const headers={'X-Clock':'1'};
+  if(secure){ if(!pin){pin=prompt('PIN (той, що задано на сторінці Wi-Fi)')||'';}
+    headers.Authorization='Basic '+btoa(unescape(encodeURIComponent('admin:'+pin))); }
+  const r=await fetch(path,{method:'POST',headers,body:typeof body==='string'||body instanceof ArrayBuffer?body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401){pin='';sessionStorage.removeItem('pin');throw new Error('неправильний PIN');}
+  if(!r.ok) throw new Error(d.error||r.status);
+  if(secure) sessionStorage.setItem('pin',pin);
+  return d;
+}
+const act=fn=>async()=>{try{await fn();}catch(e){note('Не вийшло: '+e.message);}};
+
+function describe(h){
+  if(h.type==='date')return h.day+'.'+String(h.month).padStart(2,'0');
+  if(h.type==='nth')return h.n+'-й '+DAYS[h.wd-1]+', '+MONTHS[h.month-1];
+  if(h.type==='last')return 'останній '+DAYS[h.wd-1]+', '+MONTHS[h.month-1];
+  return h.yday+'-й день року';
+}
+function list(){
+  $('list').textContent='';
+  items.forEach((h,i)=>{
+    const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=describe(h)+' — '+h.text;b.textContent='Видалити';
+    b.onclick=act(async()=>{const next=items.filter((_,k)=>k!==i);await post('/api/holidays',next);items=next;list();});
+    li.append(s,b);$('list').appendChild(li);
+  });
+}
+function fields(){
+  const t=$('type').value;
+  $('day').hidden=t!=='date';$('n').hidden=t!=='nth';$('wd').hidden=t!=='nth'&&t!=='last';
+  $('month').hidden=t==='yday';$('yday').hidden=t!=='yday';
+}
+$('type').onchange=fields;fields();
+$('add').onclick=act(async()=>{
+  const h={type:$('type').value,text:$('text').value.trim(),day:+$('day').value,n:+$('n').value,wd:+$('wd').value,month:+$('month').value,yday:+$('yday').value};
+  if(!h.text)return;
+  const next=items.concat([h]);await post('/api/holidays',next);items=next;list();$('text').value='';note('Свято збережено');
+});
+$('send').onclick=act(async()=>{await post('/api/message',{kind:2,text:$('msg').value});note('Надіслано, з’явиться під час наступного обміну');});
+$('setBright').onclick=act(async()=>{await post('/api/bright',{value:+$('bright').value});note('Надіслано');});
+$('save').onclick=act(async()=>{await post('/api/settings',{interval:+$('interval').value,ntp:$('ntp').checked});note('Збережено');});
+async function start(manual){
+  const f=$('file').files[0];
+  if(!confirm(f?'Прошити годинник файлом '+f.name+'?':'Прошити годинник файлом, збереженим раніше?'))return;
+  if(f){
+    note('Передаю файл…');
+    const d=await post('/api/firmware',await f.text(),true);
+    note('Файл прийнято: '+d.size+' байтів');
+    $('file').value='';
+  }
+  await post('/api/flash',{manual},true);
+}
+$('update').onclick=act(async()=>{
+  const f=$('ota').files[0];if(!f){note('Спершу вибери diyclock-update.bin');return;}
+  if(!confirm('Оновити програму ESP32?'))return;
+  note('Передаю оновлення…');
+  const d=await post('/api/update',await f.arrayBuffer(),true);
+  note('Версія '+d.version+' прийнята, ESP32 перезавантажується (до хвилини)');
+  $('ota').value='';
+});
+$('flash').onclick=act(()=>start(false));
+$('manual').onclick=act(()=>start(true));
+
+const STAGE={idle:'',waiting:'чекаю',connect:'з’єднання',trim:'налаштування частоти',erase:'стирання',write:'запис',options:'опції',done:'готово!',error:'помилка'};
+async function refresh(){
+  try{
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),8000);
+    const s=await (await fetch('/api/state',{signal:stop.signal})).json(),c=s.clock;
+    clearTimeout(timer);
+    if(c){
+      $('t').textContent=c.temperature+' °C';
+      $('h').textContent=c.humidity===null?'-':c.humidity.toFixed(1)+' %';
+      $('p').textContent=c.pressure===null?'-':c.pressure+' мм';
+      $('time').textContent=String(c.hour).padStart(2,'0')+':'+String(c.minute).padStart(2,'0');
+    }
+    const quiet=s.age===null||s.age>Math.max(15,3*s.interval);
+    if(quiet&&s.flash.state==='idle') note('Годинник не відповідає: перевір дроти D16/D17 і прошивку');
+    else if($('note').textContent.startsWith('Годинник не')) note('');
+    if(s.error) note('Помилка в ESP32: '+s.error);
+    $('version').textContent=s.version;
+    if(s.rolled_back) note('Останнє оновлення не запустилося: повернуто попередню версію');
+    if(s.recover) note('Прошивання перервано: натисни «Прошити вручну» і вимкни-увімкни годинник');
+    if(!filled){filled=true;items=s.holidays;list();$('interval').value=s.interval;$('ntp').checked=s.ntp;if(c)$('bright').value=c.bright;}
+    $('net').textContent=(s.wifi.connected?'Wi-Fi: '+s.wifi.ssid+' ('+s.wifi.ip+')':'Wi-Fi не підключено')+(s.ntp_ok?' · час синхронізовано':'');
+    const f=s.flash;
+    $('bar').hidden=f.state==='idle';$('bar').value=f.percent;
+    $('fstate').textContent=(STAGE[f.state]||f.state)+(f.state==='write'?' '+f.percent+'%':'')+(f.message?' — '+f.message:'')+
+      (f.state==='idle'&&s.has_firmware?'файл прошивки збережено':'');
+  }catch(e){note('Немає зв’язку з ESP32');}
+  setTimeout(refresh,2000);
+}
+refresh();
+</script></body></html>

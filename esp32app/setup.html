@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Годинник: Wi-Fi</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:440px;background:#14151a;color:#e6e6ea;font:16px/1.45 system-ui,sans-serif}
+h1{font-size:20px}label{display:block;margin-top:12px}
+button,input,select{font:inherit;width:100%;background:#23252e;color:#e6e6ea;border:1px solid #3a3d49;border-radius:8px;padding:10px;margin-top:4px;color-scheme:dark}
+button{cursor:pointer;margin-top:16px}a{color:#8ab4ff}#note{color:#ffb020;margin-top:12px}.hint{font-size:13px;color:#8d909c}
+</style></head><body>
+<h1>Підключення годинника до Wi-Fi</h1>
+<label>Знайдені мережі<select id="nets"><option value="">шукаю…</option></select></label>
+<label>Назва мережі (SSID)<input id="ssid" maxlength="32" autocapitalize="off"></label>
+<label>Пароль мережі<input id="password" type="password" maxlength="63"></label>
+<label>Новий PIN для прошивання та Wi-Fi<input id="pin" maxlength="32" autocapitalize="off" placeholder="залиш порожнім, щоб не міняти"></label>
+<p class="hint">Заводський PIN: clock-setup. Задай свій. Підтримуються лише мережі 2,4 ГГц.</p>
+<button id="save">Зберегти й підключитися</button>
+<div id="note"></div>
+<p><a href="/">На головну</a></p>
+<script>
+const $=id=>document.getElementById(id);
+fetch('/api/scan').then(r=>r.json()).then(list=>{
+  $('nets').textContent='';$('nets').add(new Option('вибери…',''));
+  list.forEach(n=>$('nets').add(new Option(n,n)));
+}).catch(()=>{$('nets').textContent='';$('nets').add(new Option('пошук не вдався',''));});
+$('nets').onchange=()=>{if($('nets').value)$('ssid').value=$('nets').value;};
+async function send(pin){
+  const headers={'X-Clock':'1'};
+  if(pin!==null)headers.Authorization='Basic '+btoa(unescape(encodeURIComponent('admin:'+pin)));
+  return fetch('/api/wifi',{method:'POST',headers,body:JSON.stringify({ssid:$('ssid').value,password:$('password').value,pin:$('pin').value})});
+}
+$('save').onclick=async()=>{
+  try{
+    if(!$('ssid').value){$('note').textContent='Вкажи назву мережі';return;}
+    let r=await send(null);
+    if(r.status===401){const pin=prompt('Поточний PIN');if(pin===null)return;r=await send(pin);}
+    if(!r.ok){$('note').textContent=r.status===401?'Неправильний PIN':'Не вийшло ('+r.status+')';return;}
+    $('note').textContent='Збережено. Годинник підключається. Перейди у свою мережу й відкрий http://diyclock.local (якщо не вийде, точка доступу DIYClock з’явиться знову).';
+  }catch(e){$('note').textContent='Помилка: '+e.message;}
+};
+</script></body></html>
